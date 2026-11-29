@@ -1,5 +1,6 @@
 package me.aap.fermata.ui.view;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
@@ -119,6 +120,18 @@ public class VideoOverlayControlsTest {
 		assertTrue(FermataServiceUiBinder.isPlaybackStoppedState(PlaybackStateCompat.STATE_ERROR));
 		assertFalse(FermataServiceUiBinder.isPlaybackStoppedState(PlaybackStateCompat.STATE_PLAYING));
 		assertFalse(FermataServiceUiBinder.isPlaybackStoppedState(PlaybackStateCompat.STATE_PAUSED));
+	}
+
+	@Test
+	public void resolveResetHideTimerDelayFallsBackToCurrentDelayOnlyWhenTouchDelayIsNonPositive() {
+		assertEquals(5000, ControlPanelView.resolveResetHideTimerDelay(5000, 3000));
+		assertEquals(2000, ControlPanelView.resolveResetHideTimerDelay(2000, 0));
+		assertEquals(3000, ControlPanelView.resolveResetHideTimerDelay(0, 3000));
+		assertEquals(3000, ControlPanelView.resolveResetHideTimerDelay(-1, 3000));
+		assertEquals(0, ControlPanelView.resolveResetHideTimerDelay(0, 0));
+		assertEquals(0, ControlPanelView.resolveResetHideTimerDelay(-1, 0));
+		assertEquals(-5, ControlPanelView.resolveResetHideTimerDelay(0, -5));
+		assertEquals(-5, ControlPanelView.resolveResetHideTimerDelay(-1, -5));
 	}
 
 	private static final class RecordingView extends View {

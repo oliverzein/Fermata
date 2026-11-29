@@ -254,6 +254,10 @@ public class ControlPanelView extends ConstraintLayout
 		return !bothMode && (delay > 0);
 	}
 
+	public static int resolveResetHideTimerDelay(int touchDelay, int currentDelay) {
+		return (touchDelay > 0) ? touchDelay : currentDelay;
+	}
+
 	private static boolean isBothMode(MainActivityDelegate a) {
 		BodyLayout body = a.getBody();
 		return (body != null) && body.isBothMode();
@@ -289,10 +293,12 @@ public class ControlPanelView extends ConstraintLayout
 	}
 
 	public void resetHideTimer() {
-		if (hideTimer == null) return;
+		HideTimer cur = hideTimer;
+		if (cur == null) return;
 		MainActivityDelegate a = getActivity();
-		int delay = getTouchDelay();
-		hideTimer = new HideTimer(a, delay, false, hideTimer.views);
+		int delay = resolveResetHideTimerDelay(getTouchDelay(), cur.delay);
+		if (delay <= 0) return;
+		hideTimer = new HideTimer(a, delay, false, cur.views);
 		a.postDelayed(hideTimer, delay);
 	}
 
@@ -330,7 +336,7 @@ public class ControlPanelView extends ConstraintLayout
 			hideVideoOverlay(a, vv);
 			a.getFloatingButton().setVisibility(VISIBLE);
 			super.setVisibility(VISIBLE);
-		} else if (shouldShowOverlayOnVideoMode(false, delay)) {
+		} else if (shouldShowOverlayOnVideoMode(bothMode, delay)) {
 			showVideoOverlay(a, vv, delay, false);
 		} else {
 			a.getFloatingButton().setVisibility(GONE);
@@ -504,7 +510,9 @@ public class ControlPanelView extends ConstraintLayout
 			return;
 		}
 
-		showVideoOverlay(a, vv, getSeekDelay(), true);
+		int delay = getSeekDelay();
+		if (delay <= 0) return;
+		showVideoOverlay(a, vv, delay, true);
 		clearFocus();
 		checkPlaybackTimer(a);
 	}
