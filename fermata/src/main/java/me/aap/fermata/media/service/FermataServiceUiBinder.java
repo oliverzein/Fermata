@@ -153,6 +153,12 @@ public class FermataServiceUiBinder extends BasicEventBroadcaster<FermataService
 		return (state == STATE_PLAYING) && canPause;
 	}
 
+	public static boolean isPlaybackStoppedState(int state) {
+		return (state == PlaybackStateCompat.STATE_ERROR)
+				|| (state == PlaybackStateCompat.STATE_NONE)
+				|| (state == PlaybackStateCompat.STATE_STOPPED);
+	}
+
 	public static void applyPlayPauseState(@Nullable View button, int state, boolean canPause) {
 		if (button == null) return;
 		button.setSelected(isPlayPauseSelected(state));
@@ -321,29 +327,35 @@ public class FermataServiceUiBinder extends BasicEventBroadcaster<FermataService
 		public void onPlaybackStateChanged(PlaybackStateCompat state) {
 			if ((state == null) || !bound) return;
 
-			switch (state.getState()) {
-				case PlaybackStateCompat.STATE_PAUSED:
-				case STATE_PLAYING:
-					playPause(state.getState());
-					break;
-				case PlaybackStateCompat.STATE_ERROR:
-					String err = state.getErrorMessage().toString();
+			int st = state.getState();
+
+			if (isPlaybackStoppedState(st)) {
+				if (st == PlaybackStateCompat.STATE_ERROR) {
+					CharSequence msg = state.getErrorMessage();
+					String err = (msg != null) ? msg.toString() : "";
 					fireBroadcastEvent(l -> l.onPlaybackError(err));
-				case PlaybackStateCompat.STATE_NONE:
-				case PlaybackStateCompat.STATE_STOPPED:
-					fireBroadcastEvent(Listener::onPlaybackStopped);
-					resetProgressBar();
-					showPanel(false);
-					break;
-				case PlaybackStateCompat.STATE_FAST_FORWARDING:
-				case PlaybackStateCompat.STATE_REWINDING:
-				case PlaybackStateCompat.STATE_BUFFERING:
-				case PlaybackStateCompat.STATE_CONNECTING:
-				case PlaybackStateCompat.STATE_SKIPPING_TO_PREVIOUS:
-				case PlaybackStateCompat.STATE_SKIPPING_TO_NEXT:
-				case PlaybackStateCompat.STATE_SKIPPING_TO_QUEUE_ITEM:
-					showPanel(true);
-					break;
+				}
+				applyPlayPauseState(playPauseButton, st, false);
+				fireBroadcastEvent(l -> l.onPlaybackStateChanged(st, false, false));
+				fireBroadcastEvent(Listener::onPlaybackStopped);
+				resetProgressBar();
+				showPanel(false);
+			} else {
+				switch (st) {
+					case PlaybackStateCompat.STATE_PAUSED:
+					case STATE_PLAYING:
+						playPause(st);
+						break;
+					case PlaybackStateCompat.STATE_FAST_FORWARDING:
+					case PlaybackStateCompat.STATE_REWINDING:
+					case PlaybackStateCompat.STATE_BUFFERING:
+					case PlaybackStateCompat.STATE_CONNECTING:
+					case PlaybackStateCompat.STATE_SKIPPING_TO_PREVIOUS:
+					case PlaybackStateCompat.STATE_SKIPPING_TO_NEXT:
+					case PlaybackStateCompat.STATE_SKIPPING_TO_QUEUE_ITEM:
+						showPanel(true);
+						break;
+				}
 			}
 
 			PlayableItem i = sessionCallback.getCurrentItem();

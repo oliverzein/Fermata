@@ -633,10 +633,7 @@ public class MainActivityDelegate extends ActivityDelegate
 		updateBodyBottomConstraint(videoMode);
 		ControlPanelView cp = getControlPanel();
 		if (videoMode == this.videoMode) {
-			if (cp != null) {
-				BodyLayout b = getBody();
-				cp.updateVideoModeBackground(videoMode, (b != null) && b.isBothMode());
-			}
+			if (videoMode && (cp != null)) cp.enableVideoMode(v);
 			return;
 		}
 
@@ -644,12 +641,12 @@ public class MainActivityDelegate extends ActivityDelegate
 			this.videoMode = true;
 			setSystemUiVisibility();
 			keepScreenOn(true);
-			cp.enableVideoMode(v);
+			if (cp != null) cp.enableVideoMode(v);
 		} else {
 			this.videoMode = false;
 			setSystemUiVisibility();
 			keepScreenOn(false);
-			if (cp != null) cp.disableVideoMode();
+			if (cp != null) cp.disableVideoMode(v);
 		}
 
 		if (!checkMirroringMode(false)) {

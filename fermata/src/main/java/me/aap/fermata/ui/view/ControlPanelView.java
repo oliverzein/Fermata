@@ -80,6 +80,8 @@ public class ControlPanelView extends ConstraintLayout
 	private HideTimer hideTimer;
 	private byte mask;
 	private View gestureSource;
+	@Nullable
+	private VideoView videoView;
 	private TextView playbackTimer;
 	private long scrollStamp;
 
@@ -215,17 +217,19 @@ public class ControlPanelView extends ConstraintLayout
 
 		if (visibility == VISIBLE) {
 			mask |= MASK_VISIBLE;
-			if ((mask & MASK_VIDEO_MODE) != 0) return;
+			if (shouldIgnoreSetVisible((mask & MASK_VIDEO_MODE) != 0, isBothMode(a))) return;
 
 			super.setVisibility(VISIBLE);
 
-			if (a.getPrefs().getHideBarsPref(a)) {
+			if (!isBothMode(a) && a.getPrefs().getHideBarsPref(a)) {
 				a.setBarsHidden(true);
 				setShowHideBarsIcon(a);
 			}
 		} else {
+			hideTimer = null;
 			mask &= ~MASK_VISIBLE;
 			super.setVisibility(GONE);
+			hideVideoOverlay(a, null);
 			a.getFloatingButton().setVisibility(VISIBLE);
 
 			if (a.isBarsHidden()) {
@@ -240,6 +244,44 @@ public class ControlPanelView extends ConstraintLayout
 	public static int resolveBackgroundColor(boolean videoMode, boolean bothMode,
 																					 int defaultBgColor) {
 		return (videoMode && !bothMode) ? VideoInfoView.OVERLAY_BG_COLOR : defaultBgColor;
+	}
+
+	public static boolean shouldIgnoreSetVisible(boolean videoMode, boolean bothMode) {
+		return videoMode && !bothMode;
+	}
+
+	public static boolean shouldShowOverlayOnVideoMode(boolean bothMode, int delay) {
+		return !bothMode && (delay > 0);
+	}
+
+	private static boolean isBothMode(MainActivityDelegate a) {
+		BodyLayout body = a.getBody();
+		return (body != null) && body.isBothMode();
+	}
+
+	@Nullable
+	private VideoView resolveVideoView(MainActivityDelegate a, @Nullable VideoView v) {
+		if (v != null) return v;
+		if (videoView != null) return videoView;
+		VideoView active = a.getMediaServiceBinder().getMediaSessionCallback().getVideoView();
+		if (active != null) return active;
+		BodyLayout body = a.getBody();
+		return (body != null) ? body.getVideoView() : null;
+	}
+
+	private void hideVideoOverlay(MainActivityDelegate a, @Nullable VideoView v) {
+		hideVideoOverlay(v);
+		if (videoView != v) hideVideoOverlay(videoView);
+		VideoView active = a.getMediaServiceBinder().getMediaSessionCallback().getVideoView();
+		if ((active != v) && (active != videoView)) hideVideoOverlay(active);
+	}
+
+	private static void hideVideoOverlay(@Nullable VideoView v) {
+		if (v == null) return;
+		View info = v.getVideoInfoView();
+		View overlay = v.getOverlayControlsView();
+		if (info != null) info.setVisibility(GONE);
+		if (overlay != null) overlay.setVisibility(GONE);
 	}
 
 	public void updateVideoModeBackground(boolean videoMode, boolean bothMode) {
@@ -274,33 +316,42 @@ public class ControlPanelView extends ConstraintLayout
 		MainActivityDelegate a = getActivity();
 		hideTimer = null;
 		mask |= MASK_VIDEO_MODE;
-		BodyLayout body = a.getBody();
-		updateVideoModeBackground(true, (body != null) && body.isBothMode());
+		VideoView vv = resolveVideoView(a, v);
+		if (vv != null) videoView = vv;
+		boolean bothMode = isBothMode(a);
+		updateVideoModeBackground(true, bothMode);
 
 		a.setBarsHidden(true);
 		setShowHideBarsIcon(a);
 
 		int delay = getStartDelay();
 
-		if (delay == 0) {
-			View info = (v != null) ? v.getVideoInfoView() : null;
-			View overlay = (v != null) ? v.getOverlayControlsView() : null;
-			a.getFloatingButton().setVisibility(GONE);
-			if (info != null) info.setVisibility(GONE);
-			if (overlay != null) overlay.setVisibility(GONE);
-			super.setVisibility(GONE);
+		if (bothMode) {
+			hideVideoOverlay(a, vv);
+			a.getFloatingButton().setVisibility(VISIBLE);
+			super.setVisibility(VISIBLE);
+		} else if (shouldShowOverlayOnVideoMode(false, delay)) {
+			showVideoOverlay(a, vv, delay, false);
 		} else {
-			showVideoOverlay(a, v, delay, false);
+			a.getFloatingButton().setVisibility(GONE);
+			hideVideoOverlay(a, vv);
+			super.setVisibility(GONE);
 		}
 
 		checkPlaybackTimer(a);
 	}
 
 	public void disableVideoMode() {
+		disableVideoMode(null);
+	}
+
+	public void disableVideoMode(@Nullable VideoView v) {
 		MainActivityDelegate a = getActivity();
 		hideTimer = null;
 		mask &= ~MASK_VIDEO_MODE;
 		updateVideoModeBackground(false, false);
+		hideVideoOverlay(a, v);
+		videoView = null;
 		a.getFloatingButton().setVisibility(VISIBLE);
 
 		if ((mask & MASK_VISIBLE) == 0) {
@@ -414,16 +465,14 @@ public class ControlPanelView extends ConstraintLayout
 
 		int delay = getTouchDelay();
 		if (delay == 0) return false;
+		videoView = video;
 
 		if (getVisibility() == VISIBLE) {
 			hideTimer = null;
-			View info = video.getVideoInfoView();
-			View overlay = video.getOverlayControlsView();
 			super.setVisibility(GONE);
 			a.getFloatingButton().setVisibility(GONE);
 			if (a.getPrefs().getSysBarsOnVideoTouchPref()) a.setFullScreen(true);
-			if (info != null) info.setVisibility(GONE);
-			if (overlay != null) overlay.setVisibility(GONE);
+			hideVideoOverlay(a, video);
 		} else {
 			if (a.getPrefs().getSysBarsOnVideoTouchPref()) a.setFullScreen(false);
 			showVideoOverlay(a, video, delay, false);
@@ -442,10 +491,17 @@ public class ControlPanelView extends ConstraintLayout
 	public void onVideoSeek() {
 		MainActivityDelegate a = getActivity();
 		VideoView vv = a.getMediaServiceBinder().getMediaSessionCallback().getVideoView();
+		if (vv == null) vv = (gestureSource instanceof VideoView) ? (VideoView) gestureSource : videoView;
+		if (vv == null) return;
+		videoView = vv;
 
-		if (vv == null) {
-			if (gestureSource instanceof VideoView) vv = (VideoView) gestureSource;
-			else return;
+		if (isBothMode(a)) {
+			hideTimer = null;
+			hideVideoOverlay(a, vv);
+			a.getFloatingButton().setVisibility(VISIBLE);
+			super.setVisibility(VISIBLE);
+			checkPlaybackTimer(a);
+			return;
 		}
 
 		showVideoOverlay(a, vv, getSeekDelay(), true);
@@ -461,6 +517,8 @@ public class ControlPanelView extends ConstraintLayout
 	@Override
 	public void onActivityEvent(MainActivityDelegate a, long e) {
 		if (handleActivityDestroyEvent(a, e)) {
+			hideTimer = null;
+			videoView = null;
 			a.getMediaServiceBinder().unbind();
 			a.getPrefs().removeBroadcastListener(this);
 		}
@@ -491,7 +549,10 @@ public class ControlPanelView extends ConstraintLayout
 		if (direction == FOCUS_UP) {
 			if (isLine1(focused)) {
 				MainActivityDelegate a = getActivity();
-				if (a.isVideoMode()) return a.getBody().getVideoView();
+				if (a.isVideoMode()) {
+					VideoView vv = resolveVideoView(a, null);
+					return (vv != null) ? vv.getFocusTarget() : null;
+				}
 				View v = MediaItemListView.focusSearchLast(getContext(), focused);
 				if (v != null) return v;
 			} else {

@@ -46,6 +46,7 @@ import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.widget.FrameLayout;
 import android.widget.TextClock;
 
@@ -60,6 +61,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 import me.aap.fermata.FermataApplication;
@@ -581,19 +583,57 @@ public class VideoView extends FrameLayout
 		}
 	}
 
+	@NonNull
+	public View getFocusTarget() {
+		if ((overlayPlayPause != null) && (overlayControls != null) &&
+				isVisible(overlayControls) && overlayPlayPause.isFocusable()) {
+			return overlayPlayPause;
+		}
+		return this;
+	}
+
+	public static boolean shouldDelegateFocusSearch(boolean bothMode, boolean selfFocused,
+																									 boolean overlayVisible) {
+		return !bothMode && (!selfFocused || overlayVisible);
+	}
+
+	static <T> boolean isInHierarchy(@Nullable T target, @Nullable T rootA, @Nullable T rootB,
+																	 Function<T, T> parentOf) {
+		for (T cur = target; cur != null; cur = parentOf.apply(cur)) {
+			if ((cur == rootA) || (cur == rootB)) return true;
+		}
+		return false;
+	}
+
+	static boolean isFocusTargetWithin(@Nullable View target, @Nullable View videoView,
+																		 @Nullable View controlPanel) {
+		return isInHierarchy(target, videoView, controlPanel, v -> {
+			ViewParent p = v.getParent();
+			return (p instanceof View pv) ? pv : null;
+		});
+	}
+
 	@Override
 	public View focusSearch(View focused, int direction) {
 		MainActivityDelegate a = getActivity().peek();
-		if ((a == null) || !a.getBody().isBothMode()) return focused;
+		if (a == null) return focused;
 
-		if (direction == FOCUS_LEFT) {
-			return MediaItemListView.focusSearchActive(getContext(), focused);
-		} else if (direction == FOCUS_RIGHT) {
-			NavBarView n = a.getNavBar();
-			if (n.isRight()) return n.focusSearch();
+		if (a.getBody().isBothMode()) {
+			if (direction == FOCUS_LEFT) {
+				return MediaItemListView.focusSearchActive(getContext(), focused);
+			} else if (direction == FOCUS_RIGHT) {
+				NavBarView n = a.getNavBar();
+				if (n.isRight()) return n.focusSearch();
+			}
+			return focused;
 		}
 
-		return focused;
+		boolean overlayVisible = (overlayControls != null) && isVisible(overlayControls);
+		if (!shouldDelegateFocusSearch(false, focused == this, overlayVisible)) return focused;
+
+		View next = super.focusSearch(focused, direction);
+		ControlPanelView cp = a.getControlPanel();
+		return isFocusTargetWithin(next, this, cp) ? next : focused;
 	}
 
 	private FutureSupplier<MainActivityDelegate> getActivity() {
