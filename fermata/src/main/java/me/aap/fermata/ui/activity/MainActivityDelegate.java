@@ -17,6 +17,7 @@ import static android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON;
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static me.aap.fermata.BuildConfig.AUTO;
 import static me.aap.fermata.action.KeyEventHandler.handleKeyEvent;
+import static me.aap.fermata.ui.activity.MainActivityPrefs.AA_NAV_SERVICE;
 import static me.aap.fermata.ui.activity.MainActivityPrefs.BRIGHTNESS;
 import static me.aap.fermata.ui.activity.MainActivityPrefs.CHANGE_BRIGHTNESS;
 import static me.aap.fermata.ui.activity.MainActivityPrefs.CLOCK_POS;
@@ -37,10 +38,12 @@ import android.Manifest;
 import android.Manifest.permission;
 import android.app.Activity;
 import android.app.PendingIntent;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.content.res.Resources;
@@ -239,8 +242,9 @@ public class MainActivityDelegate extends ActivityDelegate
 		AppActivity a = getAppActivity();
 		FermataServiceUiBinder b = getMediaServiceBinder();
 		Context ctx = a.getContext();
+		Class<?> activityClass = (a instanceof Activity) ? a.getClass() : MainActivity.class;
 		b.getMediaSessionCallback().getSession().setSessionActivity(
-				PendingIntent.getActivity(ctx, 0, new Intent(ctx, a.getClass()), FLAG_IMMUTABLE));
+				PendingIntent.getActivity(ctx, 0, new Intent(ctx, activityClass), FLAG_IMMUTABLE));
 		b.getMediaSessionCallback().addAssistant(this, isCarActivityNotMirror() ? 0 : 1);
 		if (b.getCurrentItem() == null) b.getMediaSessionCallback().onPrepare();
 		init();
@@ -463,8 +467,9 @@ public class MainActivityDelegate extends ActivityDelegate
 		return getMediaServiceBinder().getMediaSessionCallback().getPlaybackControlPrefs();
 	}
 
-	public static void setTheme(Context ctx, boolean auto) {
-		@StyleRes int theme = switch (Prefs.instance.getThemePref(auto)) {
+	@StyleRes
+	public static int getThemeResId(Context ctx, boolean auto) {
+		return switch (Prefs.instance.getThemePref(auto)) {
 			case MainActivityPrefs.THEME_LIGHT -> R.style.AppTheme_Light;
 			case MainActivityPrefs.THEME_SYSTEM -> {
 				if ((ctx.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) ==
@@ -478,6 +483,10 @@ public class MainActivityDelegate extends ActivityDelegate
 			case MainActivityPrefs.THEME_CLASSIC -> R.style.AppTheme_Classic;
 			default -> R.style.AppTheme_Dark;
 		};
+	}
+
+	public static void setTheme(Context ctx, boolean auto) {
+		@StyleRes int theme = getThemeResId(ctx, auto);
 		ctx.setTheme(theme);
 		if ((VERSION.SDK_INT >= VERSION_CODES.S) && (ctx instanceof Activity a)) {
 			a.getSplashScreen().setSplashScreenTheme(theme);
@@ -595,7 +604,33 @@ public class MainActivityDelegate extends ActivityDelegate
 		});
 	}
 
+	static int[] resolveBodyBottomConstraint(boolean videoMode, boolean bothMode, int navBarPos,
+																					 int controlPanelId, int navBarId) {
+		if (!videoMode || bothMode) {
+			return new int[] {controlPanelId, ConstraintLayout.LayoutParams.UNSET};
+		}
+		if ((navBarPos == NavBarView.POSITION_LEFT) || (navBarPos == NavBarView.POSITION_RIGHT)) {
+			return new int[] {ConstraintLayout.LayoutParams.UNSET, ConstraintLayout.LayoutParams.PARENT_ID};
+		}
+		return new int[] {navBarId, ConstraintLayout.LayoutParams.UNSET};
+	}
+
+	private void updateBodyBottomConstraint(boolean videoMode) {
+		BodyLayout b = getBody();
+		if (b == null) return;
+		ConstraintLayout.LayoutParams lp = (ConstraintLayout.LayoutParams) b.getLayoutParams();
+		if (lp == null) return;
+		int[] c = resolveBodyBottomConstraint(videoMode, b.isBothMode(),
+				getPrefs().getNavBarPosPref(this), R.id.control_panel, R.id.nav_bar);
+		if ((lp.bottomToTop != c[0]) || (lp.bottomToBottom != c[1])) {
+			lp.bottomToTop = c[0];
+			lp.bottomToBottom = c[1];
+			b.setLayoutParams(lp);
+		}
+	}
+
 	public void setVideoMode(boolean videoMode, @Nullable VideoView v) {
+		updateBodyBottomConstraint(videoMode);
 		if (videoMode == this.videoMode) return;
 		ControlPanelView cp = getControlPanel();
 
@@ -1083,7 +1118,24 @@ public class MainActivityDelegate extends ActivityDelegate
 			getBody().getVideoView().setClockPos(getPrefs().getClockPosPref());
 		} else if (prefs.contains(LOCALE)) {
 			recreate();
+		} else if (AUTO && prefs.contains(AA_NAV_SERVICE)) {
+			updateAaNavService(getContext(), getPrefs().getIntPref(AA_NAV_SERVICE));
 		}
+	}
+
+	private static void updateAaNavService(Context ctx, int mode) {
+		PackageManager pm = ctx.getPackageManager();
+		setComponentEnabled(pm, ctx, "me.aap.fermata.auto.CarAppFSService",
+				mode == MainActivityPrefs.AA_NAV_AUTO_FS);
+		setComponentEnabled(pm, ctx, "me.aap.fermata.auto.MirrorServiceFS",
+				mode == MainActivityPrefs.AA_NAV_MIRROR_FS);
+	}
+
+	private static void setComponentEnabled(PackageManager pm, Context ctx, String cls,
+																					boolean enabled) {
+		int state = enabled ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED :
+				PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+		pm.setComponentEnabledSetting(new ComponentName(ctx, cls), state, PackageManager.DONT_KILL_APP);
 	}
 
 	@Override

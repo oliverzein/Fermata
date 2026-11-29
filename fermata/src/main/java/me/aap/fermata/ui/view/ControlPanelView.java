@@ -75,6 +75,7 @@ public class ControlPanelView extends ConstraintLayout
 	private final int size;
 	@StyleRes
 	private final int textAppearance;
+	private final int defaultBgColor;
 	private PlaybackControlPrefs prefs;
 	private HideTimer hideTimer;
 	private byte mask;
@@ -91,7 +92,8 @@ public class ControlPanelView extends ConstraintLayout
 				R.attr.appControlPanelStyle, R.style.AppTheme_ControlPanelStyle);
 		size = ta.getLayoutDimension(R.styleable.ControlPanelView_size, 0);
 		textAppearance = ta.getResourceId(R.styleable.ControlPanelView_textAppearance, 0);
-		setBackgroundColor(ta.getColor(R.styleable.ControlPanelView_android_colorBackground, 0));
+		defaultBgColor = ta.getColor(R.styleable.ControlPanelView_android_colorBackground, 0);
+		setBackgroundColor(defaultBgColor);
 		ta.recycle();
 
 		MainActivityDelegate a = getActivity();
@@ -239,6 +241,7 @@ public class ControlPanelView extends ConstraintLayout
 		MainActivityDelegate a = getActivity();
 		hideTimer = null;
 		mask |= MASK_VIDEO_MODE;
+		setBackgroundColor(VideoInfoView.OVERLAY_BG_COLOR);
 
 		a.setBarsHidden(true);
 		setShowHideBarsIcon(a);
@@ -266,6 +269,7 @@ public class ControlPanelView extends ConstraintLayout
 		MainActivityDelegate a = getActivity();
 		hideTimer = null;
 		mask &= ~MASK_VIDEO_MODE;
+		setBackgroundColor(defaultBgColor);
 		a.getFloatingButton().setVisibility(VISIBLE);
 
 		if ((mask & MASK_VISIBLE) == 0) {

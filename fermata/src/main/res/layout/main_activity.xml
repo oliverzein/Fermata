@@ -32,11 +32,11 @@
         android:id="@+id/control_panel"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:elevation="8dp"
         android:visibility="gone"
         app:layout_constraintBottom_toTopOf="@id/nav_bar"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/body_layout" />
+        app:layout_constraintStart_toStartOf="parent" />
 
     <me.aap.fermata.ui.view.FermataNavBarView
         android:id="@+id/nav_bar"
