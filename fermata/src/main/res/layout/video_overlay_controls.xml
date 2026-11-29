@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/video_overlay_controls"
+    android:layout_width="wrap_content"
+    android:layout_height="wrap_content"
+    android:layout_gravity="center"
+    android:gravity="center"
+    android:orientation="horizontal"
+    android:visibility="gone">
+
+    <androidx.appcompat.widget.AppCompatImageButton
+        android:id="@+id/overlay_rw"
+        android:layout_width="72dp"
+        android:layout_height="72dp"
+        android:layout_marginEnd="14dp"
+        android:background="@drawable/video_overlay_btn_bg"
+        android:clickable="true"
+        android:contentDescription="@string/rewind"
+        android:focusable="true"
+        android:longClickable="true"
+        android:padding="16dp"
+        android:scaleType="fitCenter"
+        app:srcCompat="@drawable/rw"
+        app:tint="#FFFFFF" />
+
+    <androidx.appcompat.widget.AppCompatImageButton
+        android:id="@+id/overlay_play_pause"
+        android:layout_width="72dp"
+        android:layout_height="72dp"
+        android:layout_marginStart="14dp"
+        android:layout_marginEnd="14dp"
+        android:background="@drawable/video_overlay_btn_bg"
+        android:clickable="true"
+        android:contentDescription="@string/action_play_pause"
+        android:focusable="true"
+        android:longClickable="true"
+        android:padding="16dp"
+        android:scaleType="fitCenter"
+        app:srcCompat="@drawable/play_pause"
+        app:tint="#FFFFFF" />
+
+    <androidx.appcompat.widget.AppCompatImageButton
+        android:id="@+id/overlay_ff"
+        android:layout_width="72dp"
+        android:layout_height="72dp"
+        android:layout_marginStart="14dp"
+        android:background="@drawable/video_overlay_btn_bg"
+        android:clickable="true"
+        android:contentDescription="@string/fast_forward"
+        android:focusable="true"
+        android:longClickable="true"
+        android:padding="16dp"
+        android:scaleType="fitCenter"
+        app:srcCompat="@drawable/ff"
+        app:tint="#FFFFFF" />
+
+</LinearLayout>

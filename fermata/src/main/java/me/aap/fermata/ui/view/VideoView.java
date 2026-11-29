@@ -31,6 +31,7 @@ import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.PorterDuff;
 import android.graphics.Typeface;
+import android.support.v4.media.session.PlaybackStateCompat;
 import android.text.SpannableString;
 import android.text.StaticLayout;
 import android.text.TextPaint;
@@ -59,6 +60,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import me.aap.fermata.FermataApplication;
 import me.aap.fermata.R;
@@ -83,12 +85,19 @@ import me.aap.utils.ui.view.NavBarView;
  */
 public class VideoView extends FrameLayout
 		implements SurfaceHolder.Callback, View.OnLayoutChangeListener, PreferenceStore.Listener,
-		MainActivityListener, BiConsumer<SubGrid.Position, Subtitles.Text> {
+		MainActivityListener, FermataServiceUiBinder.Listener,
+		BiConsumer<SubGrid.Position, Subtitles.Text> {
 	private final Set<PreferenceStore.Pref<?>> prefChange = new HashSet<>(
 			Arrays.asList(MediaPrefs.VIDEO_SCALE, MediaPrefs.AUDIO_DELAY, MediaPrefs.AUDIO_DELAY_AA,
 					MediaPrefs.SUB_DELAY));
 	private SubDrawer subDrawer;
 	private FutureSupplier<?> createSurface = new Promise<>();
+	private VideoInfoView infoView;
+	private View overlayControls;
+	private View overlayRw;
+	private View overlayPlayPause;
+	private View overlayFf;
+	private TextClock clockView;
 
 	public VideoView(Context context) {
 		this(context, null);
@@ -100,6 +109,7 @@ public class VideoView extends FrameLayout
 		getActivity().onSuccess(a -> {
 			a.addBroadcastListener(this);
 			a.getLib().getPrefs().addBroadcastListener(this);
+			a.getMediaServiceBinder().addBroadcastListener(this);
 			setClockPos(a.getPrefs().getClockPosPref());
 		});
 	}
@@ -127,6 +137,7 @@ public class VideoView extends FrameLayout
 		});
 
 		addInfoView(context);
+		addOverlayControls(context);
 		addOnLayoutChangeListener(this);
 		setLayoutParams(new CircularRevealFrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT));
 		setFocusable(true);
@@ -137,7 +148,46 @@ public class VideoView extends FrameLayout
 		FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT);
 		lp.gravity = Gravity.CENTER_HORIZONTAL | Gravity.TOP;
 		d.setLayoutParams(lp);
+		infoView = d;
 		addView(d);
+	}
+
+	protected void addOverlayControls(Context context) {
+		View overlay = LayoutInflater.from(context).inflate(R.layout.video_overlay_controls, this, false);
+		overlayControls = overlay;
+		overlayRw = overlay.findViewById(R.id.overlay_rw);
+		overlayPlayPause = overlay.findViewById(R.id.overlay_play_pause);
+		overlayFf = overlay.findViewById(R.id.overlay_ff);
+		addView(overlay, new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER));
+
+		bindOverlaySeekButton(overlayRw, false);
+		bindOverlaySeekButton(overlayFf, true);
+		overlayPlayPause.setOnClickListener(v -> dispatchOverlayAction(b -> {
+			b.onPlayPauseButtonClick();
+			return true;
+		}));
+		overlayPlayPause.setOnLongClickListener(
+				v -> dispatchOverlayAction(FermataServiceUiBinder::onPlayPauseButtonLongClick));
+	}
+
+	private void bindOverlaySeekButton(View button, boolean ff) {
+		button.setOnClickListener(v -> dispatchOverlayAction(b -> {
+			b.onRwFfButtonClick(ff);
+			return true;
+		}));
+		button.setOnLongClickListener(v -> dispatchOverlayAction(b -> {
+			b.onRwFfButtonLongClick(ff);
+			return true;
+		}));
+	}
+
+	private boolean dispatchOverlayAction(Predicate<FermataServiceUiBinder> action) {
+		MainActivityDelegate a = getActivity().peek();
+		if (a == null) return false;
+		boolean handled = action.test(a.getMediaServiceBinder());
+		ControlPanelView cp = a.getControlPanel();
+		if (cp != null) cp.resetHideTimer();
+		return handled;
 	}
 
 	@Override
@@ -159,12 +209,14 @@ public class VideoView extends FrameLayout
 
 
 	public void setClockPos(int pos) {
-		int idx = getChildCount() - 1;
 		int gravity = Gravity.TOP;
 
 		switch (pos) {
 			case MainActivityPrefs.CLOCK_POS_NONE -> {
-				if (getChildAt(idx) instanceof TextClock) removeViewAt(idx);
+				if (clockView != null) {
+					removeView(clockView);
+					clockView = null;
+				}
 				return;
 			}
 			case MainActivityPrefs.CLOCK_POS_LEFT -> gravity |= Gravity.START;
@@ -172,27 +224,60 @@ public class VideoView extends FrameLayout
 			case MainActivityPrefs.CLOCK_POS_CENTER -> gravity |= Gravity.CENTER;
 		}
 
-		View clock = getChildAt(idx);
 		FrameLayout.LayoutParams lp;
 
-		if (clock instanceof TextClock) {
-			lp = (FrameLayout.LayoutParams) clock.getLayoutParams();
+		if (clockView != null) {
+			lp = (FrameLayout.LayoutParams) clockView.getLayoutParams();
 		} else {
 			Context ctx = getContext();
 			int m = toIntPx(ctx, 10);
-			clock = LayoutInflater.from(ctx).inflate(R.layout.clock_view, this, false);
+			clockView = (TextClock) LayoutInflater.from(ctx).inflate(R.layout.clock_view, this, false);
 			lp = new FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT);
 			lp.setMargins(m, m, m, m);
-			addView(clock);
+			addView(clockView);
 		}
 
 		lp.gravity = gravity;
-		clock.setLayoutParams(lp);
+		clockView.setLayoutParams(lp);
 	}
 
 	@Nullable
 	public VideoInfoView getVideoInfoView() {
-		return (VideoInfoView) getChildAt(2);
+		return infoView;
+	}
+
+	@Nullable
+	public View getOverlayControlsView() {
+		return overlayControls;
+	}
+
+	public static boolean shouldShowSeekOverlayButtons(boolean canSeek) {
+		return canSeek;
+	}
+
+	public void syncOverlayControls() {
+		MainActivityDelegate a = getActivity().peek();
+		if (a == null) return;
+		MediaSessionCallback cb = a.getMediaServiceBinder().getMediaSessionCallback();
+		MediaEngine eng = cb.getEngine();
+		PlaybackStateCompat st = cb.getPlaybackState();
+		int state = (st != null) ? st.getState() : PlaybackStateCompat.STATE_NONE;
+		boolean canSeek = (eng != null) && eng.canSeek();
+		boolean canPause = (eng != null) && eng.canPause();
+		onPlaybackStateChanged(state, canSeek, canPause);
+	}
+
+	@Override
+	public void onPlayableChanged(PlayableItem oldItem, PlayableItem newItem) {
+		syncOverlayControls();
+	}
+
+	@Override
+	public void onPlaybackStateChanged(int state, boolean canSeek, boolean canPause) {
+		int seekVis = shouldShowSeekOverlayButtons(canSeek) ? VISIBLE : GONE;
+		if (overlayRw != null) overlayRw.setVisibility(seekVis);
+		if (overlayFf != null) overlayFf.setVisibility(seekVis);
+		FermataServiceUiBinder.applyPlayPauseState(overlayPlayPause, state, canPause);
 	}
 
 	public void showVideo(boolean hideTitle) {
@@ -492,6 +577,7 @@ public class VideoView extends FrameLayout
 		if (handleActivityDestroyEvent(a, e)) {
 			a.getMediaSessionCallback().removeVideoView(this);
 			a.getLib().getPrefs().removeBroadcastListener(this);
+			a.getMediaServiceBinder().removeBroadcastListener(this);
 		}
 	}
 

@@ -246,6 +246,30 @@ public class ControlPanelView extends ConstraintLayout
 		setBackgroundColor(resolveBackgroundColor(videoMode, bothMode, defaultBgColor));
 	}
 
+	public void resetHideTimer() {
+		if (hideTimer == null) return;
+		MainActivityDelegate a = getActivity();
+		int delay = getTouchDelay();
+		hideTimer = new HideTimer(a, delay, false, hideTimer.views);
+		a.postDelayed(hideTimer, delay);
+	}
+
+	private void showVideoOverlay(MainActivityDelegate a, @Nullable VideoView v, int delay,
+																boolean seekMode) {
+		View info = (v != null) ? v.getVideoInfoView() : null;
+		View overlay = (v != null) ? v.getOverlayControlsView() : null;
+		View fb = a.getFloatingButton();
+		fb.setVisibility(VISIBLE);
+		if (info != null) info.setVisibility(VISIBLE);
+		if (overlay != null) {
+			v.syncOverlayControls();
+			overlay.setVisibility(VISIBLE);
+		}
+		super.setVisibility(VISIBLE);
+		hideTimer = new HideTimer(a, delay, seekMode, info, overlay, fb);
+		a.postDelayed(hideTimer, delay);
+	}
+
 	public void enableVideoMode(@Nullable VideoView v) {
 		MainActivityDelegate a = getActivity();
 		hideTimer = null;
@@ -256,20 +280,17 @@ public class ControlPanelView extends ConstraintLayout
 		a.setBarsHidden(true);
 		setShowHideBarsIcon(a);
 
-		View info = (v != null) ? v.getVideoInfoView() : null;
-		View fb = a.getFloatingButton();
 		int delay = getStartDelay();
 
 		if (delay == 0) {
-			fb.setVisibility(GONE);
+			View info = (v != null) ? v.getVideoInfoView() : null;
+			View overlay = (v != null) ? v.getOverlayControlsView() : null;
+			a.getFloatingButton().setVisibility(GONE);
 			if (info != null) info.setVisibility(GONE);
+			if (overlay != null) overlay.setVisibility(GONE);
 			super.setVisibility(GONE);
 		} else {
-			fb.setVisibility(VISIBLE);
-			if (info != null) info.setVisibility(VISIBLE);
-			super.setVisibility(VISIBLE);
-			hideTimer = new HideTimer(a, delay, false, info, fb);
-			a.postDelayed(hideTimer, delay);
+			showVideoOverlay(a, v, delay, false);
 		}
 
 		checkPlaybackTimer(a);
@@ -295,13 +316,8 @@ public class ControlPanelView extends ConstraintLayout
 
 	@Override
 	public boolean onInterceptTouchEvent(MotionEvent e) {
-		MainActivityDelegate a = getActivity();
-		if (hideTimer != null) {
-			int delay = getTouchDelay();
-			hideTimer = new HideTimer(a, delay, false, hideTimer.views);
-			a.postDelayed(hideTimer, delay);
-		}
-		return a.interceptTouchEvent(e, me -> {
+		resetHideTimer();
+		return getActivity().interceptTouchEvent(e, me -> {
 			gestureSource = this;
 			gestureDetector.onTouchEvent(me);
 			return super.onTouchEvent(me);
@@ -399,22 +415,19 @@ public class ControlPanelView extends ConstraintLayout
 		int delay = getTouchDelay();
 		if (delay == 0) return false;
 
-		View info = video.getVideoInfoView();
-		View fb = a.getFloatingButton();
-
 		if (getVisibility() == VISIBLE) {
+			hideTimer = null;
+			View info = video.getVideoInfoView();
+			View overlay = video.getOverlayControlsView();
 			super.setVisibility(GONE);
-			fb.setVisibility(GONE);
+			a.getFloatingButton().setVisibility(GONE);
 			if (a.getPrefs().getSysBarsOnVideoTouchPref()) a.setFullScreen(true);
 			if (info != null) info.setVisibility(GONE);
+			if (overlay != null) overlay.setVisibility(GONE);
 		} else {
-			super.setVisibility(VISIBLE);
-			fb.setVisibility(VISIBLE);
 			if (a.getPrefs().getSysBarsOnVideoTouchPref()) a.setFullScreen(false);
-			if (info != null) info.setVisibility(VISIBLE);
+			showVideoOverlay(a, video, delay, false);
 			clearFocus();
-			hideTimer = new HideTimer(a, delay, false, info, fb);
-			a.postDelayed(hideTimer, delay);
 		}
 
 		checkPlaybackTimer(a);
@@ -435,15 +448,8 @@ public class ControlPanelView extends ConstraintLayout
 			else return;
 		}
 
-		View info = vv.getVideoInfoView();
-		View fb = a.getFloatingButton();
-		int delay = getSeekDelay();
-		super.setVisibility(VISIBLE);
-		fb.setVisibility(VISIBLE);
-		if (info != null) info.setVisibility(VISIBLE);
+		showVideoOverlay(a, vv, getSeekDelay(), true);
 		clearFocus();
-		hideTimer = new HideTimer(a, delay, true, info, fb);
-		a.postDelayed(hideTimer, delay);
 		checkPlaybackTimer(a);
 	}
 
@@ -975,7 +981,7 @@ public class ControlPanelView extends ConstraintLayout
 		public void run() {
 			if ((hideTimer != this) || ((mask & MASK_VIDEO_MODE) == 0)) return;
 
-			if (ControlPanelView.this.hasFocus()) {
+			if (hasAnyFocus()) {
 				hideTimer = new HideTimer(activity, delay, seekMode, views);
 				activity.postDelayed(hideTimer, delay);
 				return;
@@ -987,6 +993,14 @@ public class ControlPanelView extends ConstraintLayout
 			for (View v : views) {
 				if (v != null) v.setVisibility(GONE);
 			}
+		}
+
+		private boolean hasAnyFocus() {
+			if (ControlPanelView.this.hasFocus()) return true;
+			for (View v : views) {
+				if ((v != null) && v.hasFocus()) return true;
+			}
+			return false;
 		}
 	}
 }

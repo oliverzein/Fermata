@@ -120,7 +120,7 @@ public class FermataServiceUiBinder extends BasicEventBroadcaster<FermataService
 	public void bindPlayPauseButton(View v) {
 		playPauseButton = v;
 		v.setOnClickListener(b -> onPlayPauseButtonClick());
-		v.setOnLongClickListener(this::onPlayPauseButtonLongClick);
+		v.setOnLongClickListener(b -> onPlayPauseButtonLongClick());
 	}
 
 	public void onPlayPauseButtonClick() {
@@ -134,7 +134,7 @@ public class FermataServiceUiBinder extends BasicEventBroadcaster<FermataService
 		}
 	}
 
-	private boolean onPlayPauseButtonLongClick(View v) {
+	public boolean onPlayPauseButtonLongClick() {
 		if (getMediaSessionCallback().getPlaybackControlPrefs().getPlayPauseStopPref()) {
 			mediaController.getTransportControls().stop();
 		} else if (isPlaying()) {
@@ -143,6 +143,20 @@ public class FermataServiceUiBinder extends BasicEventBroadcaster<FermataService
 			mediaController.getTransportControls().play();
 		}
 		return true;
+	}
+
+	public static boolean isPlayPauseSelected(int state) {
+		return state != STATE_PLAYING;
+	}
+
+	public static boolean isPlayPauseActivated(int state, boolean canPause) {
+		return (state == STATE_PLAYING) && canPause;
+	}
+
+	public static void applyPlayPauseState(@Nullable View button, int state, boolean canPause) {
+		if (button == null) return;
+		button.setSelected(isPlayPauseSelected(state));
+		button.setActivated(isPlayPauseActivated(state, canPause));
 	}
 
 	public void bindPrevButton(View v) {
@@ -464,6 +478,7 @@ public class FermataServiceUiBinder extends BasicEventBroadcaster<FermataService
 
 		private void playPause(MediaEngine eng, int st, int dur, int pos) {
 			boolean canSeek = eng.canSeek();
+			boolean canPause = eng.canPause();
 
 			if (canSeek) {
 				if (progressBar != null) {
@@ -497,25 +512,12 @@ public class FermataServiceUiBinder extends BasicEventBroadcaster<FermataService
 				updateDuration = (dur <= 0);
 				if (canSeek) startProgressUpdate();
 				else stopProgressUpdate();
-
-				if (playPauseButton != null) {
-					if (eng.canPause()) {
-						playPauseButton.setSelected(false);
-						playPauseButton.setActivated(true);
-					} else {
-						playPauseButton.setSelected(false);
-						playPauseButton.setActivated(false);
-					}
-				}
 			} else {
 				stopProgressUpdate();
-
-				if (playPauseButton != null) {
-					playPauseButton.setSelected(true);
-					playPauseButton.setActivated(false);
-				}
 			}
 
+			applyPlayPauseState(playPauseButton, st, canPause);
+			fireBroadcastEvent(l -> l.onPlaybackStateChanged(st, canSeek, canPause));
 			showPanel(true);
 		}
 
@@ -537,6 +539,9 @@ public class FermataServiceUiBinder extends BasicEventBroadcaster<FermataService
 	public interface Listener {
 
 		void onPlayableChanged(PlayableItem oldItem, PlayableItem newItem);
+
+		default void onPlaybackStateChanged(int state, boolean canSeek, boolean canPause) {
+		}
 
 		default void onPlaybackError(String message) {
 		}
