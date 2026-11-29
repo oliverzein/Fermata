@@ -631,8 +631,14 @@ public class MainActivityDelegate extends ActivityDelegate
 
 	public void setVideoMode(boolean videoMode, @Nullable VideoView v) {
 		updateBodyBottomConstraint(videoMode);
-		if (videoMode == this.videoMode) return;
 		ControlPanelView cp = getControlPanel();
+		if (videoMode == this.videoMode) {
+			if (cp != null) {
+				BodyLayout b = getBody();
+				cp.updateVideoModeBackground(videoMode, (b != null) && b.isBothMode());
+			}
+			return;
+		}
 
 		if (videoMode) {
 			this.videoMode = true;

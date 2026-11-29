@@ -237,11 +237,21 @@ public class ControlPanelView extends ConstraintLayout
 		checkPlaybackTimer(a);
 	}
 
+	public static int resolveBackgroundColor(boolean videoMode, boolean bothMode,
+																					 int defaultBgColor) {
+		return (videoMode && !bothMode) ? VideoInfoView.OVERLAY_BG_COLOR : defaultBgColor;
+	}
+
+	public void updateVideoModeBackground(boolean videoMode, boolean bothMode) {
+		setBackgroundColor(resolveBackgroundColor(videoMode, bothMode, defaultBgColor));
+	}
+
 	public void enableVideoMode(@Nullable VideoView v) {
 		MainActivityDelegate a = getActivity();
 		hideTimer = null;
 		mask |= MASK_VIDEO_MODE;
-		setBackgroundColor(VideoInfoView.OVERLAY_BG_COLOR);
+		BodyLayout body = a.getBody();
+		updateVideoModeBackground(true, (body != null) && body.isBothMode());
 
 		a.setBarsHidden(true);
 		setShowHideBarsIcon(a);
@@ -269,7 +279,7 @@ public class ControlPanelView extends ConstraintLayout
 		MainActivityDelegate a = getActivity();
 		hideTimer = null;
 		mask &= ~MASK_VIDEO_MODE;
-		setBackgroundColor(defaultBgColor);
+		updateVideoModeBackground(false, false);
 		a.getFloatingButton().setVisibility(VISIBLE);
 
 		if ((mask & MASK_VISIBLE) == 0) {
