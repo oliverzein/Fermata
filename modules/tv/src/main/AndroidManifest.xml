@@ -3,6 +3,8 @@
     split="tv"
     android:isFeatureSplit="true">
 
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
     <dist:module
         dist:instant="false"
         dist:title="@string/module_name_tv">
@@ -16,5 +18,12 @@
         </dist:delivery>
         <dist:fusing dist:include="true" />
     </dist:module>
+
+    <application>
+        <service
+            android:name="me.aap.fermata.addon.tv.TvDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+    </application>
 </manifest>
 

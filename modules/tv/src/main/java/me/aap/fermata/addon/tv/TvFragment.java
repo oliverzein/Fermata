@@ -1,15 +1,21 @@
 package me.aap.fermata.addon.tv;
 
 import static java.util.Objects.requireNonNull;
+import static me.aap.fermata.util.Utils.dynCtx;
 import static me.aap.utils.async.Completed.completed;
 import static me.aap.utils.function.ResultConsumer.Cancel.isCancellation;
 
+import android.content.Context;
+import android.graphics.drawable.Drawable;
 import android.view.animation.Animation;
 import android.view.animation.AnimationUtils;
 
 import androidx.annotation.NonNull;
+import androidx.core.content.res.ResourcesCompat;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.CancellationException;
 
 import me.aap.fermata.addon.AddonManager;
@@ -17,10 +23,12 @@ import me.aap.fermata.addon.tv.m3u.TvM3uFile;
 import me.aap.fermata.addon.tv.m3u.TvM3uFileSystem;
 import me.aap.fermata.addon.tv.m3u.TvM3uFileSystemProvider;
 import me.aap.fermata.addon.tv.m3u.TvM3uItem;
+import me.aap.fermata.addon.tv.m3u.TvM3uTrackItem;
 import me.aap.fermata.media.lib.DefaultMediaLib;
 import me.aap.fermata.media.lib.MediaLib;
 import me.aap.fermata.media.lib.MediaLib.BrowsableItem;
 import me.aap.fermata.media.lib.MediaLib.Item;
+import me.aap.fermata.media.lib.MediaLib.PlayableItem;
 import me.aap.fermata.media.service.FermataServiceUiBinder;
 import me.aap.fermata.ui.activity.MainActivityDelegate;
 import me.aap.fermata.ui.fragment.MediaLibFragment;
@@ -91,13 +99,28 @@ public class TvFragment extends MediaLibFragment {
 
 	@Override
 	public void contributeToContextMenu(OverlayMenu.Builder b, MediaItemMenuHandler h) {
-		if (!(h.getItem() instanceof TvM3uItem)) return;
-		b.addItem(me.aap.fermata.R.id.edit, me.aap.fermata.R.drawable.edit,
-						me.aap.fermata.R.string.edit).setData(h.getItem())
-				.setHandler(this::contextMenuItemSelected);
-		b.addItem(me.aap.fermata.R.id.delete, me.aap.fermata.R.drawable.delete,
-						me.aap.fermata.R.string.delete).setData(h.getItem())
-				.setHandler(this::contextMenuItemSelected);
+		Item item = h.getItem();
+		if (item instanceof TvM3uItem) {
+			b.addItem(me.aap.fermata.R.id.edit, me.aap.fermata.R.drawable.edit,
+							me.aap.fermata.R.string.edit).setData(item)
+					.setHandler(this::contextMenuItemSelected);
+			b.addItem(me.aap.fermata.R.id.delete, me.aap.fermata.R.drawable.delete,
+							me.aap.fermata.R.string.delete).setData(item)
+					.setHandler(this::contextMenuItemSelected);
+		} else if ((item instanceof TvM3uTrackItem track) && TvDownloadManager.isDownloadable(track)) {
+			Context dctx = dynCtx(requireContext());
+			if (TvDownloadManager.findActiveDownloadId(dctx, track) != -1L) {
+				Drawable icon = ResourcesCompat.getDrawable(
+						dctx.getResources(), me.aap.utils.R.drawable.close, dctx.getTheme());
+				b.addItem(R.id.tv_download_cancel, icon, dctx.getString(R.string.tv_download_cancel))
+						.setData(track).setHandler(this::contextMenuItemSelected);
+			} else {
+				Drawable icon = ResourcesCompat.getDrawable(
+						dctx.getResources(), R.drawable.download, dctx.getTheme());
+				b.addItem(R.id.tv_download, icon, dctx.getString(R.string.tv_download))
+						.setData(track).setHandler(this::contextMenuItemSelected);
+			}
+		}
 		super.contributeToContextMenu(b, h);
 	}
 
@@ -117,6 +140,10 @@ public class TvFragment extends MediaLibFragment {
 		} else if (id == me.aap.fermata.R.id.delete) {
 			TvRootItem root = getRootItem();
 			root.removeItem(item.getData()).onSuccess(v -> getAdapter().setParent(root));
+		} else if (id == R.id.tv_download) {
+			TvDownloadManager.downloadWithConfirm(requireContext(), item.getData());
+		} else if (id == R.id.tv_download_cancel) {
+			TvDownloadManager.cancel(requireContext(), item.getData());
 		}
 		return true;
 	}
@@ -131,8 +158,34 @@ public class TvFragment extends MediaLibFragment {
 			OverlayMenu.Builder b = builder.withSelectionHandler(this::navBarMenuItemSelected);
 			b.addItem(me.aap.fermata.R.id.favorites_add, me.aap.fermata.R.drawable.favorite,
 					me.aap.fermata.R.string.favorites_add);
-			getMainActivity().addPlaylistMenu(b, completed(a.getSelectedItems()));
+			List<PlayableItem> selected = a.getSelectedItems();
+			for (PlayableItem pi : selected) {
+				if ((pi instanceof TvM3uTrackItem track) && TvDownloadManager.isDownloadable(track)) {
+					Context dctx = dynCtx(requireContext());
+					Drawable icon = ResourcesCompat.getDrawable(
+							dctx.getResources(), R.drawable.download, dctx.getTheme());
+					b.addItem(R.id.tv_download, icon, dctx.getString(R.string.tv_download));
+					break;
+				}
+			}
+			getMainActivity().addPlaylistMenu(b, completed(selected));
 		}
+	}
+
+	@Override
+	protected boolean navBarMenuItemSelected(OverlayMenuItem item) {
+		if (item.getItemId() == R.id.tv_download) {
+			List<TvM3uTrackItem> tracks = new ArrayList<>();
+			for (PlayableItem pi : getAdapter().getSelectedItems()) {
+				if ((pi instanceof TvM3uTrackItem track) && TvDownloadManager.isDownloadable(track)) {
+					tracks.add(track);
+				}
+			}
+			discardSelection();
+			TvDownloadManager.downloadBatch(requireContext(), tracks);
+			return true;
+		}
+		return super.navBarMenuItemSelected(item);
 	}
 
 	@Override

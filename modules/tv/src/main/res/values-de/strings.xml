@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_download">Herunterladen</string>
+    <string name="tv_download_cancel">Download abbrechen</string>
+    <string name="tv_download_channel_name">VOD-Downloads</string>
+    <string name="tv_download_cancel_action">Abbrechen</string>
+    <string name="tv_download_queued">In Warteschlange: %1$s</string>
+    <string name="tv_download_connecting">Verbinde…</string>
+    <string name="tv_download_started">Download gestartet: %1$s</string>
+    <string name="tv_downloads_started">%1$d Download(s) gestartet</string>
+    <string name="tv_download_already_running">Download läuft bereits: %1$s</string>
+    <string name="tv_download_cancelled">Download abgebrochen: %1$s</string>
+    <string name="tv_download_complete">Heruntergeladen: %1$s</string>
+    <string name="tv_download_failed">Download fehlgeschlagen (%2$s): %1$s</string>
+    <string name="tv_download_exists_title">Datei existiert bereits</string>
+    <string name="tv_download_exists_msg">%1$s existiert bereits in Download/Fermata. Erneut herunterladen?</string>
+    <string name="tv_download_error_start">Download konnte nicht gestartet werden: %1$s</string>
+</resources>

@@ -23,5 +23,21 @@
     <string name="catchup_days">Number of days</string>
     <string name="connection_settings">Connection settings</string>
 
+    <string name="tv_download">Download</string>
+    <string name="tv_download_cancel">Cancel download</string>
+    <string name="tv_download_channel_name">VOD downloads</string>
+    <string name="tv_download_cancel_action">Cancel</string>
+    <string name="tv_download_queued">Queued: %1$s</string>
+    <string name="tv_download_connecting">Connecting…</string>
+    <string name="tv_download_started">Downloading: %1$s</string>
+    <string name="tv_downloads_started">Started %1$d download(s)</string>
+    <string name="tv_download_already_running">Download already in progress: %1$s</string>
+    <string name="tv_download_cancelled">Download cancelled: %1$s</string>
+    <string name="tv_download_complete">Downloaded: %1$s</string>
+    <string name="tv_download_failed">Download failed (%2$s): %1$s</string>
+    <string name="tv_download_exists_title">File already exists</string>
+    <string name="tv_download_exists_msg">%1$s already exists in Download/Fermata. Download again?</string>
+    <string name="tv_download_error_start">Failed to start download: %1$s</string>
+
     <string name="err_failed_to_add_tv_source">Failed to add source: %1$s</string>
 </resources>
