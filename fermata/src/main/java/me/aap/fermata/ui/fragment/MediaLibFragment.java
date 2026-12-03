@@ -34,6 +34,7 @@ import java.util.Objects;
 import java.util.Set;
 
 import me.aap.fermata.R;
+import me.aap.fermata.addon.AddonManager;
 import me.aap.fermata.media.engine.MediaEngine;
 import me.aap.fermata.media.lib.MediaLib;
 import me.aap.fermata.media.lib.MediaLib.ArchiveItem;
@@ -634,6 +635,7 @@ public abstract class MediaLibFragment extends MainActivityFragment implements M
 
 		private void onClick(PlayableItem i) {
 			var a = getMainActivity();
+			if (i.isExternal() && AddonManager.get().openItem(a, i)) return;
 			var cur = a.getCurrentPlayable();
 			if (Objects.equals(cur, i)) return;
 			a.getBody().playItem(i);

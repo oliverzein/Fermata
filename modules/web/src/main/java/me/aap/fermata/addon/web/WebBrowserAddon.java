@@ -2,10 +2,12 @@ package me.aap.fermata.addon.web;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.Uri;
 
 import androidx.annotation.IdRes;
 import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -16,10 +18,19 @@ import java.util.Map;
 
 import me.aap.fermata.FermataApplication;
 import me.aap.fermata.addon.AddonInfo;
+import me.aap.fermata.addon.AddonManager;
 import me.aap.fermata.addon.FermataAddon;
 import me.aap.fermata.addon.FermataFragmentAddon;
+import me.aap.fermata.media.lib.DefaultMediaLib;
+import me.aap.fermata.media.lib.ExportedItem;
+import me.aap.fermata.media.lib.MediaLib;
+import me.aap.fermata.media.lib.MediaLib.Item;
+import me.aap.fermata.media.lib.PlayableItemWrapper;
+import me.aap.fermata.ui.activity.MainActivityDelegate;
 import me.aap.fermata.ui.activity.MainActivityPrefs;
 import me.aap.utils.app.App;
+import me.aap.utils.async.Completed;
+import me.aap.utils.async.FutureSupplier;
 import me.aap.utils.function.BooleanSupplier;
 import me.aap.utils.function.IntSupplier;
 import me.aap.utils.function.Supplier;
@@ -263,5 +274,45 @@ public class WebBrowserAddon implements FermataFragmentAddon, SharedPreferenceSt
 
 	void setLastUrl(String url) {
 		getPreferenceStore().applyStringPref(LAST_URL, url);
+	}
+
+	private static SharedPreferences getWebFavoritesPrefs(Context ctx) {
+		return ctx.getSharedPreferences("web_favorites", Context.MODE_PRIVATE);
+	}
+
+	static WebBookmarkItem createFavoriteItem(MediaLib lib, String url, @Nullable String title) {
+		String t = (title != null && !title.isEmpty()) ? title : url;
+		getWebFavoritesPrefs(lib.getContext()).edit().putString(url, t).apply();
+		return new WebBookmarkItem(lib, url, t);
+	}
+
+	static void removeFavoriteTitle(Context ctx, String url) {
+		getWebFavoritesPrefs(ctx).edit().remove(url).apply();
+	}
+
+	@Nullable
+	@Override
+	public FutureSupplier<? extends Item> getItem(DefaultMediaLib lib, @Nullable String scheme, String id) {
+		if (!WebBookmarkItem.SCHEME.equals(scheme)) return null;
+		String url = id.substring(WebBookmarkItem.SCHEME.length() + 1);
+		String title = getWebFavoritesPrefs(lib.getContext()).getString(url, url);
+		return Completed.completed(new WebBookmarkItem(lib, url, (title == null || title.isEmpty()) ? url : title));
+	}
+
+	@Override
+	public boolean openItem(MainActivityDelegate a, Item i) {
+		while (true) {
+			if (i instanceof PlayableItemWrapper pw) i = pw.getItem();
+			else if (i instanceof ExportedItem ex) i = ex.getOrig();
+			else break;
+		}
+		if (!(i instanceof WebBookmarkItem w)) return false;
+		String url = w.getUrl();
+		int fid = (FermataWebClient.isYoutubeUri(Uri.parse(url)) &&
+				AddonManager.get().hasAddon(me.aap.fermata.R.id.youtube_fragment))
+				? me.aap.fermata.R.id.youtube_fragment
+				: me.aap.fermata.R.id.web_browser_fragment;
+		if (a.showFragment(fid) instanceof WebBrowserFragment f) f.loadUrl(url);
+		return true;
 	}
 }

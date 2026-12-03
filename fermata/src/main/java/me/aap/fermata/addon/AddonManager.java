@@ -118,13 +118,19 @@ public class AddonManager extends BasicEventBroadcaster<AddonManager.Listener>
 	public synchronized FutureSupplier<? extends Item>
 	getItem(DefaultMediaLib lib, @Nullable String scheme, String id) {
 		for (FermataAddon a : addons) {
-			if (a instanceof MediaLibAddon) {
-				FutureSupplier<? extends Item> i = ((MediaLibAddon) a).getItem(lib, scheme, id);
-				if (i != null) return i;
-			}
+			FutureSupplier<? extends Item> i = a.getItem(lib, scheme, id);
+			if (i != null) return i;
 		}
 
 		return null;
+	}
+
+	public synchronized boolean openItem(me.aap.fermata.ui.activity.MainActivityDelegate a, Item i) {
+		for (FermataAddon addon : addons) {
+			if (addon.openItem(a, i)) return true;
+		}
+
+		return false;
 	}
 
 	@Nullable

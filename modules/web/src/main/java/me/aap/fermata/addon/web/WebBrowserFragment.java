@@ -49,6 +49,7 @@ import me.aap.utils.ui.view.ToolBarView;
 public class WebBrowserFragment extends MainActivityFragment
 		implements OverlayMenu.SelectionHandler, MainActivityListener {
 	private boolean fullScreenOnResume;
+	private String pendingUrl;
 
 	@Override
 	public int getFragmentId() {
@@ -74,7 +75,9 @@ public class WebBrowserFragment extends MainActivityFragment
 		FermataWebClient webClient = new FermataWebClient();
 		FermataChromeClient chromeClient = new FermataChromeClient(webView, fullScreenView);
 		webView.init(addon, webClient, chromeClient);
-		webView.loadUrl(addon.getLastUrl());
+		String url = (pendingUrl != null) ? pendingUrl : addon.getLastUrl();
+		pendingUrl = null;
+		webView.loadUrl(url);
 		MainActivityDelegate.getActivityDelegate(ctx).onSuccess(this::registerListeners);
 	}
 
@@ -168,7 +171,8 @@ public class WebBrowserFragment extends MainActivityFragment
 				v.loadUrl(url);
 			}
 		} else {
-			WebBrowserAddon addon = AddonManager.get().getAddon(WebBrowserAddon.class);
+			pendingUrl = url;
+			WebBrowserAddon addon = getAddon();
 			if (addon != null) addon.setLastUrl(url);
 		}
 	}
@@ -259,6 +263,17 @@ public class WebBrowserFragment extends MainActivityFragment
 		b.addItem(me.aap.fermata.R.id.bookmarks,
 				ResourcesCompat.getDrawable(res, me.aap.fermata.R.drawable.bookmark_filled, theme),
 				res.getText(me.aap.fermata.R.string.bookmarks)).setSubmenu(this::bookmarksMenu);
+
+		String curUrl = v.getUrl();
+		if (curUrl != null && !curUrl.isEmpty()) {
+			var lib = getActivityDelegate().getLib();
+			boolean isFav = lib.getFavorites().isFavoriteItem(new WebBookmarkItem(lib, curUrl, curUrl));
+			int favId = isFav ? me.aap.fermata.R.id.favorites_remove : me.aap.fermata.R.id.favorites_add;
+			int favIcon = isFav ? me.aap.fermata.R.drawable.favorite_filled : me.aap.fermata.R.drawable.favorite;
+			int favTitle = isFav ? me.aap.fermata.R.string.favorites_remove : me.aap.fermata.R.string.favorites_add;
+			b.addItem(favId, ResourcesCompat.getDrawable(res, favIcon, theme), res.getString(favTitle))
+					.setHandler(this);
+		}
 	}
 
 	protected boolean isDesktopVersionSupported() {
@@ -284,6 +299,18 @@ public class WebBrowserFragment extends MainActivityFragment
 			if (chrome == null) return false;
 			if (id == R.id.fullscreen) chrome.enterFullScreen();
 			else chrome.exitFullScreen();
+			return true;
+		} else if (id == me.aap.fermata.R.id.favorites_add || id == me.aap.fermata.R.id.favorites_remove) {
+			String url = v.getUrl();
+			if (url == null || url.isEmpty()) return true;
+			var lib = getActivityDelegate().getLib();
+			var favItem = WebBrowserAddon.createFavoriteItem(lib, url, v.getTitle());
+			if (id == me.aap.fermata.R.id.favorites_add) {
+				lib.getFavorites().addItem(favItem);
+			} else {
+				lib.getFavorites().removeItem(favItem);
+				WebBrowserAddon.removeFavoriteTitle(requireContext(), url);
+			}
 			return true;
 		}
 
