@@ -134,6 +134,35 @@ public class VideoOverlayControlsTest {
 		assertEquals(-5, ControlPanelView.resolveResetHideTimerDelay(-1, -5));
 	}
 
+	@Test
+	public void collapseAndExpandButtonVisibilityRules() {
+		assertFalse(ControlPanelView.shouldHideControlPanel(false, false, false));
+		assertTrue(ControlPanelView.shouldHideControlPanel(false, false, true));
+		assertTrue(ControlPanelView.shouldHideControlPanel(true, false, false));
+		assertTrue(ControlPanelView.shouldHideControlPanel(true, false, true));
+		assertFalse(ControlPanelView.shouldHideControlPanel(true, true, false));
+		assertTrue(ControlPanelView.shouldHideControlPanel(true, true, true));
+
+		assertFalse(ControlPanelView.shouldShowExpandButton(false, false, false, true));
+		assertFalse(ControlPanelView.shouldShowExpandButton(true, false, false, false));
+		assertTrue(ControlPanelView.shouldShowExpandButton(true, false, false, true));
+		assertFalse(ControlPanelView.shouldShowExpandButton(true, true, false, true));
+		assertTrue(ControlPanelView.shouldShowExpandButton(true, true, true, true));
+	}
+
+	@Test
+	public void computeSeekRowSizesExpandsSeekRowWithoutShrinkingPlaybackButtons() {
+		int[] enlarged = ControlPanelView.computeSeekRowSizes(140, 56, 88);
+		assertEquals(88, enlarged[0]);
+		assertEquals(172, enlarged[1]);
+		assertEquals(84, enlarged[2]);
+
+		int[] unchanged = ControlPanelView.computeSeekRowSizes(210, 100, 88);
+		assertEquals(100, unchanged[0]);
+		assertEquals(210, unchanged[1]);
+		assertEquals(110, unchanged[2]);
+	}
+
 	private static final class RecordingView extends View {
 		private boolean selected;
 		private boolean activated;

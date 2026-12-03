@@ -52,6 +52,26 @@
         app:layout_constraintHorizontal_weight="1"
         app:layout_constraintStart_toEndOf="@id/nav_bar" />
 
+    <androidx.appcompat.widget.AppCompatImageButton
+        android:id="@+id/control_panel_expand"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginBottom="12dp"
+        android:alpha="0.7"
+        android:background="@drawable/video_overlay_btn_bg"
+        android:clickable="true"
+        android:contentDescription="@string/show_control_panel"
+        android:elevation="10dp"
+        android:focusable="true"
+        android:padding="8dp"
+        android:scaleType="fitCenter"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toEndOf="@id/nav_bar"
+        app:srcCompat="@drawable/expand"
+        app:tint="#FFFFFF" />
+
     <me.aap.utils.ui.view.FloatingButton
         android:id="@+id/floating_button"
         android:layout_width="wrap_content"

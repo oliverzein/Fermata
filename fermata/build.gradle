@@ -35,6 +35,7 @@ android {
             resValue "string", "media_service_name_mobile", "@string/media_service_name_mobile_release"
             resValue "string", "mirror_service_name", "@string/mirror_service_name_release"
             resValue "string", "mirror_fs_service_name", "@string/mirror_fs_service_name_release"
+            resValue "string", "car_app_fs_service_name", "@string/car_app_fs_service_name_release"
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
                     '../proguard-rules.pro', '../depends/utils/proguard-rules.pro'
             signingConfig = signingConfigs.release
@@ -50,6 +51,7 @@ android {
             resValue "string", "media_service_name_mobile", "@string/media_service_name_mobile_debug"
             resValue "string", "mirror_service_name", "@string/mirror_service_name_debug"
             resValue "string", "mirror_fs_service_name", "@string/mirror_fs_service_name_debug"
+            resValue "string", "car_app_fs_service_name", "@string/car_app_fs_service_name_debug"
             signingConfig = signingConfigs.release
             buildConfigField "boolean", 'D', 'true'
         }

@@ -79,6 +79,8 @@ public class ControlPanelView extends ConstraintLayout
 	private PlaybackControlPrefs prefs;
 	private HideTimer hideTimer;
 	private byte mask;
+	private boolean collapsed;
+	private int lastFragmentId;
 	private View gestureSource;
 	@Nullable
 	private VideoView videoView;
@@ -99,7 +101,7 @@ public class ControlPanelView extends ConstraintLayout
 		ta.recycle();
 
 		MainActivityDelegate a = getActivity();
-		a.addBroadcastListener(this, ACTIVITY_DESTROY);
+		a.addBroadcastListener(this, ACTIVITY_DESTROY | FRAGMENT_CHANGED);
 		a.getPrefs().addBroadcastListener(this);
 
 		ViewGroup g = findViewById(R.id.show_hide_bars);
@@ -116,6 +118,7 @@ public class ControlPanelView extends ConstraintLayout
 		Parcelable parentState = super.onSaveInstanceState();
 		Bundle b = new Bundle();
 		b.putByte("MASK", mask);
+		b.putBoolean("COLLAPSED", collapsed);
 		b.putParcelable("PARENT", parentState);
 		return b;
 	}
@@ -125,11 +128,15 @@ public class ControlPanelView extends ConstraintLayout
 		if (st instanceof Bundle b) {
 			super.onRestoreInstanceState(b.getParcelable("PARENT"));
 			mask = b.getByte("MASK");
-			if (mask != MASK_VISIBLE) super.setVisibility(GONE);
+			collapsed = b.getBoolean("COLLAPSED");
+			if ((mask != MASK_VISIBLE) || collapsed) super.setVisibility(GONE);
 		}
 	}
 
 	public void bind(FermataServiceUiBinder b) {
+		MainActivityDelegate a = getActivity();
+		View expand = getExpandButton(a);
+		if (expand != null) expand.setOnClickListener(this::expandPanel);
 		computeSize();
 		prefs = b.getMediaSessionCallback().getPlaybackControlPrefs();
 		b.bindControlPanel(this);
@@ -156,12 +163,18 @@ public class ControlPanelView extends ConstraintLayout
 		int textPad = seekTime.getPaddingTop() + seekTime.getPaddingBottom();
 		int pad = 2 * toIntPx(getContext(), 4) + textPad;
 		int iconSize = (int) (textSize + pad);
-		int panelSize = (int) (size * scale);
-		int buttonSize = (int) (panelSize - textSize - pad);
+		int basePanelSize = (int) (size * scale);
+		int minSeekRowPx = Math.round(toIntPx(getContext(), 44) * scale);
+		int[] rowSizes = computeSeekRowSizes(basePanelSize, iconSize, minSeekRowPx);
+		int row1Size = rowSizes[0];
+		int panelSize = rowSizes[1];
+		int buttonSize = rowSizes[2];
 		ControlPanelSeekView seek = findViewById(R.id.seek_bar);
 
 		if (seek.isEnabled()) {
-			setHeight(seek, iconSize);
+			setHeight(seek, row1Size);
+			setHeight(R.id.show_hide_bars, row1Size);
+			setHeight(R.id.control_menu_button, row1Size);
 			setSize(R.id.show_hide_bars_icon, iconSize);
 			setSize(R.id.control_menu_button_icon, iconSize);
 			seTextAppearance(seekTime, textSize);
@@ -172,6 +185,8 @@ public class ControlPanelView extends ConstraintLayout
 			setHeight(R.id.control_ff, buttonSize);
 		} else {
 			panelSize = buttonSize;
+			setHeight(R.id.show_hide_bars, buttonSize);
+			setHeight(R.id.control_menu_button, buttonSize);
 			setSize(R.id.show_hide_bars_icon, buttonSize);
 			setSize(R.id.control_menu_button_icon, buttonSize);
 			setHeight(R.id.control_prev, buttonSize);
@@ -180,6 +195,13 @@ public class ControlPanelView extends ConstraintLayout
 
 		setHeight(R.id.control_next, buttonSize);
 		getLayoutParams().height = panelSize;
+	}
+
+	public static int[] computeSeekRowSizes(int basePanelPx, int iconSizePx, int minSeekRowPx) {
+		int row1Size = Math.max(iconSizePx, minSeekRowPx);
+		int panelSize = basePanelPx + (row1Size - iconSizePx);
+		int buttonSize = basePanelPx - iconSizePx;
+		return new int[] {row1Size, panelSize, buttonSize};
 	}
 
 	private void seTextAppearance(TextView t, float size) {
@@ -216,21 +238,34 @@ public class ControlPanelView extends ConstraintLayout
 		MainActivityDelegate a = getActivity();
 
 		if (visibility == VISIBLE) {
+			syncFragmentCollapse(a);
 			mask |= MASK_VISIBLE;
-			if (shouldIgnoreSetVisible((mask & MASK_VIDEO_MODE) != 0, isBothMode(a))) return;
+			boolean videoMode = (mask & MASK_VIDEO_MODE) != 0;
+			boolean bothMode = isBothMode(a);
+			if (shouldHideControlPanel(videoMode, bothMode, collapsed)) {
+				if (collapsed && !shouldIgnoreSetVisible(videoMode, bothMode)) {
+					super.setVisibility(GONE);
+				}
+				updateExpandButton(a);
+				checkPlaybackTimer(a);
+				return;
+			}
 
 			super.setVisibility(VISIBLE);
+			updateExpandButton(a);
 
-			if (!isBothMode(a) && a.getPrefs().getHideBarsPref(a)) {
+			if (!bothMode && a.getPrefs().getHideBarsPref(a)) {
 				a.setBarsHidden(true);
 				setShowHideBarsIcon(a);
 			}
 		} else {
 			hideTimer = null;
 			mask &= ~MASK_VISIBLE;
+			collapsed = isYoutubeFragment(a.getActiveFragmentId());
 			super.setVisibility(GONE);
 			hideVideoOverlay(a, null);
 			a.getFloatingButton().setVisibility(VISIBLE);
+			updateExpandButton(a);
 
 			if (a.isBarsHidden()) {
 				a.setBarsHidden(false);
@@ -248,6 +283,20 @@ public class ControlPanelView extends ConstraintLayout
 
 	public static boolean shouldIgnoreSetVisible(boolean videoMode, boolean bothMode) {
 		return videoMode && !bothMode;
+	}
+
+	public static boolean shouldHideControlPanel(boolean videoMode, boolean bothMode,
+																							 boolean collapsed) {
+		return shouldIgnoreSetVisible(videoMode, bothMode) || collapsed;
+	}
+
+	public static boolean shouldShowExpandButton(boolean playbackActive, boolean videoMode,
+																							 boolean bothMode, boolean collapsed) {
+		return playbackActive && collapsed && !shouldIgnoreSetVisible(videoMode, bothMode);
+	}
+
+	public static boolean isYoutubeFragment(int fragmentId) {
+		return fragmentId == R.id.youtube_fragment;
 	}
 
 	public static boolean shouldShowOverlayOnVideoMode(boolean bothMode, int delay) {
@@ -335,7 +384,7 @@ public class ControlPanelView extends ConstraintLayout
 		if (bothMode) {
 			hideVideoOverlay(a, vv);
 			a.getFloatingButton().setVisibility(VISIBLE);
-			super.setVisibility(VISIBLE);
+			super.setVisibility(collapsed ? GONE : VISIBLE);
 		} else if (shouldShowOverlayOnVideoMode(bothMode, delay)) {
 			showVideoOverlay(a, vv, delay, false);
 		} else {
@@ -344,6 +393,7 @@ public class ControlPanelView extends ConstraintLayout
 			super.setVisibility(GONE);
 		}
 
+		updateExpandButton(a);
 		checkPlaybackTimer(a);
 	}
 
@@ -359,15 +409,17 @@ public class ControlPanelView extends ConstraintLayout
 		hideVideoOverlay(a, v);
 		videoView = null;
 		a.getFloatingButton().setVisibility(VISIBLE);
+		syncFragmentCollapse(a);
 
 		if ((mask & MASK_VISIBLE) == 0) {
 			super.setVisibility(GONE);
 			a.setBarsHidden(false);
 		} else {
-			super.setVisibility(VISIBLE);
+			super.setVisibility(collapsed ? GONE : VISIBLE);
 			a.setBarsHidden(a.getPrefs().getHideBarsPref(a));
 		}
 
+		updateExpandButton(a);
 		setShowHideBarsIcon(a);
 	}
 
@@ -505,7 +557,8 @@ public class ControlPanelView extends ConstraintLayout
 			hideTimer = null;
 			hideVideoOverlay(a, vv);
 			a.getFloatingButton().setVisibility(VISIBLE);
-			super.setVisibility(VISIBLE);
+			super.setVisibility(collapsed ? GONE : VISIBLE);
+			updateExpandButton(a);
 			checkPlaybackTimer(a);
 			return;
 		}
@@ -529,6 +582,13 @@ public class ControlPanelView extends ConstraintLayout
 			videoView = null;
 			a.getMediaServiceBinder().unbind();
 			a.getPrefs().removeBroadcastListener(this);
+		} else if (e == FRAGMENT_CHANGED) {
+			syncFragmentCollapse(a);
+			if (!isVideoModeOverlay(a)) {
+				super.setVisibility(((mask & MASK_VISIBLE) != 0) && !collapsed ? VISIBLE : GONE);
+				updateExpandButton(a);
+				checkPlaybackTimer(a);
+			}
 		}
 	}
 
@@ -538,7 +598,7 @@ public class ControlPanelView extends ConstraintLayout
 
 		if (MainActivityPrefs.hasControlPanelSizePref(a, prefs)) {
 			setSize(a.getPrefs().getControlPanelSizePref(a));
-		} else if ((mask == MASK_VISIBLE) && MainActivityPrefs.hasHideBarsPref(a, prefs)) {
+		} else if ((mask == MASK_VISIBLE) && !collapsed && MainActivityPrefs.hasHideBarsPref(a, prefs)) {
 			if (a.getPrefs().getHideBarsPref(a)) a.setBarsHidden(getVisibility() == VISIBLE);
 			else if (a.isBarsHidden()) a.setBarsHidden(false);
 			setShowHideBarsIcon(a);
@@ -581,10 +641,67 @@ public class ControlPanelView extends ConstraintLayout
 		return id == R.id.seek_bar || id == R.id.show_hide_bars || id == R.id.control_menu_button;
 	}
 
+	private boolean isVideoModeOverlay(MainActivityDelegate a) {
+		return shouldIgnoreSetVisible((mask & MASK_VIDEO_MODE) != 0, isBothMode(a));
+	}
+
+	private void syncFragmentCollapse(MainActivityDelegate a) {
+		int fid = a.getActiveFragmentId();
+		if ((fid == 0) || (fid == lastFragmentId)) return;
+		lastFragmentId = fid;
+
+		if (isYoutubeFragment(fid)) {
+			collapsed = true;
+		} else if (collapsed) {
+			collapsed = false;
+			if (!isVideoModeOverlay(a) && !a.getPrefs().getHideBarsPref(a) && a.isBarsHidden()) {
+				a.setBarsHidden(false);
+				setShowHideBarsIcon(a);
+			}
+		}
+	}
+
+	@Nullable
+	private View getExpandButton(MainActivityDelegate a) {
+		return a.findViewById(R.id.control_panel_expand);
+	}
+
+	private void updateExpandButton(MainActivityDelegate a) {
+		View expand = getExpandButton(a);
+		if (expand == null) return;
+		boolean show = shouldShowExpandButton((mask & MASK_VISIBLE) != 0,
+				(mask & MASK_VIDEO_MODE) != 0, isBothMode(a), collapsed);
+		expand.setVisibility(show ? VISIBLE : GONE);
+	}
+
 	private void showHideBars(View v) {
 		MainActivityDelegate a = getActivity();
-		a.setBarsHidden(!a.isBarsHidden());
+		if (isVideoModeOverlay(a)) {
+			a.setBarsHidden(!a.isBarsHidden());
+			setShowHideBarsIcon(a);
+			return;
+		}
+
+		collapsed = true;
+		a.setBarsHidden(true);
 		setShowHideBarsIcon(a);
+		super.setVisibility(GONE);
+		updateExpandButton(a);
+		checkPlaybackTimer(a);
+	}
+
+	private void expandPanel(View v) {
+		MainActivityDelegate a = getActivity();
+		collapsed = false;
+		if (a.isBarsHidden()) {
+			a.setBarsHidden(false);
+			setShowHideBarsIcon(a);
+		}
+		if (((mask & MASK_VISIBLE) != 0) && !isVideoModeOverlay(a)) {
+			super.setVisibility(VISIBLE);
+		}
+		updateExpandButton(a);
+		checkPlaybackTimer(a);
 	}
 
 	public void showMenu() {

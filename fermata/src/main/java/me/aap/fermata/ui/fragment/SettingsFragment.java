@@ -710,6 +710,15 @@ public class SettingsFragment extends MainActivityFragment
 
 	private void addAAInterface(MainActivityDelegate a, PreferenceSet ps) {
 		if (BuildConfig.AUTO) {
+			ps.addListPref(o -> {
+				o.store = a.getPrefs();
+				o.pref = MainActivityPrefs.AA_NAV_SERVICE;
+				o.title = R.string.aa_nav_service;
+				o.subtitle = R.string.aa_nav_service_sub;
+				o.formatSubtitle = true;
+				o.values = new int[]{R.string.aa_nav_service_disabled, R.string.aa_nav_service_auto_fs,
+						R.string.aa_nav_service_mirror_fs};
+			});
 			addInterface(a, ps, MainActivityPrefs.THEME_AA, MainActivityPrefs.HIDE_BARS_AA,
 					MainActivityPrefs.FULLSCREEN_AA, MainActivityPrefs.SHOW_PG_UP_DOWN_AA,
 					MainActivityPrefs.USE_DPAD_CURSOR, MainActivityPrefs.NAV_BAR_POS_AA,
